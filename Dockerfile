@@ -17,7 +17,7 @@ ENV CXX=g++-14
 RUN cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -B build . \
     && cmake --build build --config Release
 
-RUN mv build/botoumed /usr/bin/botoumed
+RUN mv build/baguettebot /usr/bin/baguettebot
 
 FROM debian:trixie-slim
 
@@ -31,7 +31,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=builder /build/libs/dpp/linux/lib64/libdpp.so* /usr/lib/
 RUN ldconfig
 
-COPY --from=builder /usr/bin/botoumed /usr/bin
-RUN chmod +x /usr/bin/botoumed
+COPY --from=builder /usr/bin/baguettebot /usr/bin
+RUN chmod +x /usr/bin/baguettebot
 
-CMD ["baguette"]
+CMD ["baguettebot"]
