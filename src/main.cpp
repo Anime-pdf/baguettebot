@@ -35,40 +35,44 @@ int main() {
     Bot->on_log(DppLogAdapter::Logger());
     Bot->on_slashcommand(CCommandDispatcher::DispatchCommand);
 
-    Bot->on_ready([&Bot](const dpp::ready_t& event) {
+    Bot->on_ready([&Bot](const dpp::ready_t &event) {
         g_Logger.Log<LogLevel::Info>("Started as {}. Guilds: {}", Bot->me.format_username(), event.guild_count);
     });
 
-    Bot->on_guild_create([&GuildId, &MemberCache, &Bot](const dpp::guild_create_t& event) {
-    if (event.created.id != GuildId)
-        return;
-
-    for (const auto& Member : event.created.members | std::views::values) {
-        MemberCache.insert_or_assign(Member.user_id, Member.get_roles());
-    }
-
-    Bot->set_presence(dpp::presence(dpp::ps_online, dpp::at_watching, event.created.name));
-});
-
-    Bot->on_guild_member_update([&Bot, GuildId, &MemberCache, &RoleId, &ChannelId, &Message](const dpp::guild_member_update_t& event) {
-        if (event.updating_guild.id != GuildId)
+    Bot->on_guild_create([&GuildId, &MemberCache, &Bot](const dpp::guild_create_t &event) {
+        if (event.created.id != GuildId)
             return;
-        if (!MemberCache.contains(event.updated.user_id)) {
-            MemberCache.insert_or_assign(event.updated.user_id, event.updated.get_roles());
-            return;
+
+        for (const auto &Member: event.created.members | std::views::values) {
+            MemberCache.insert_or_assign(Member.user_id, Member.get_roles());
         }
 
-        auto OldRoles = MemberCache.at(event.updated.user_id);
-        auto NewRoles = event.updated.get_roles();
-
-        if (std::ranges::find(OldRoles, RoleId) == OldRoles.end() && std::ranges::find(NewRoles, RoleId) != NewRoles.end()) {
-            auto FormattedMessage = Message;
-            ReplaceAll(FormattedMessage, "{member}", event.updated.get_mention());
-            ReplaceAll(FormattedMessage, "{role}", dpp::find_role(RoleId)->get_mention());
-
-            Bot->message_create(dpp::message(ChannelId, FormattedMessage));
-        }
+        Bot->set_presence(dpp::presence(dpp::ps_online, dpp::at_watching, event.created.name));
     });
+
+    Bot->on_guild_member_update(
+            [&Bot, GuildId, &MemberCache, &RoleId, &ChannelId, &Message](const dpp::guild_member_update_t &event) {
+                if (event.updating_guild.id != GuildId)
+                    return;
+
+                dpp::snowflake MemberId = event.updated.user_id;
+
+                auto OldRoles = MemberCache.at(event.updated.user_id);
+                auto NewRoles = event.updated.get_roles();
+
+                if (MemberCache.contains(MemberId)) {
+                    if (std::ranges::find(OldRoles, RoleId) == OldRoles.end() &&
+                        std::ranges::find(NewRoles, RoleId) != NewRoles.end()) {
+                        auto FormattedMessage = Message;
+                        ReplaceAll(FormattedMessage, "{member}", event.updated.get_mention());
+                        ReplaceAll(FormattedMessage, "{role}", dpp::utility::role_mention(RoleId));
+
+                        Bot->message_create(dpp::message(ChannelId, FormattedMessage));
+                    }
+                }
+
+                MemberCache.insert_or_assign(MemberId, NewRoles);
+            });
 
     Bot->start(dpp::st_wait);
 
